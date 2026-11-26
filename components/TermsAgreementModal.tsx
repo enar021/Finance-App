@@ -11,12 +11,24 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
+import {
+  TERMS_LAST_UPDATED,
+  TERMS_SECTIONS,
+  TERMS_VERSION,
+  type TermsTone,
+} from '@/constants/legal';
 import { PennyWiseLogo } from './PennyWiseLogo';
 
 interface TermsAgreementModalProps {
   visible: boolean;
   onAccept: () => void;
 }
+
+const TONE_COLORS: Record<TermsTone, { badge: string; icon: string }> = {
+  privacy: { badge: '#D1FAE5', icon: '#059669' },
+  disclaimer: { badge: '#FEF3C7', icon: '#D97706' },
+  terms: { badge: '#EEF2FF', icon: '#4F46E5' },
+};
 
 export default function TermsAgreementModal({
   visible,
@@ -43,6 +55,9 @@ export default function TermsAgreementModal({
             <Text style={styles.subtitle}>
               Please review and agree to our Privacy Notice & Disclaimers before setting up your budget.
             </Text>
+            <Text style={styles.meta}>
+              Version {TERMS_VERSION} · Last updated {TERMS_LAST_UPDATED}
+            </Text>
           </View>
 
           {/* Scrollable Terms Content */}
@@ -51,56 +66,34 @@ export default function TermsAgreementModal({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
-            {/* 1. Privacy Card */}
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={[styles.badgeIcon, styles.privacyBadge]}>
-                  <Ionicons name="lock-closed" size={17} color="#059669" />
+            {TERMS_SECTIONS.map((section) => {
+              const tone = TONE_COLORS[section.tone];
+              return (
+                <View key={section.id} style={styles.card}>
+                  <View style={styles.cardHeader}>
+                    <View style={[styles.badgeIcon, { backgroundColor: tone.badge }]}>
+                      <Ionicons name={section.icon} size={17} color={tone.icon} />
+                    </View>
+                    <Text style={styles.cardTitle}>{section.title}</Text>
+                  </View>
+                  {section.paragraphs.map((paragraph, index) => (
+                    <Text
+                      key={paragraph}
+                      style={[styles.cardText, index > 0 && styles.cardTextSpaced]}
+                    >
+                      {paragraph}
+                    </Text>
+                  ))}
                 </View>
-                <Text style={styles.cardTitle}>100% On-Device Privacy</Text>
-              </View>
-              <Text style={styles.cardText}>
-                Penny Wise is designed with a strict offline-first privacy model. All account names,
-                monthly allowances, transactions, and savings balances are stored solely on your
-                device. We do not collect, transmit, sell, or analyze your personal or financial data.
-                No remote servers or analytics are used.
-              </Text>
-            </View>
-
-            {/* 2. Informational Disclaimer Card */}
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={[styles.badgeIcon, styles.disclaimerBadge]}>
-                  <Ionicons name="alert-circle" size={17} color="#D97706" />
-                </View>
-                <Text style={styles.cardTitle}>Informational Tool Only</Text>
-              </View>
-              <Text style={styles.cardText}>
-                Penny Wise is an informational personal budgeting calculator and organizational ledger.
-                It does not provide professional financial, investment, legal, or tax advice.
-                Penny Wise is not a bank, broker, or registered financial advisor. Users are solely
-                responsible for evaluating their own spending, budgeting, and financial decisions.
-              </Text>
-            </View>
-
-            {/* 3. As-Is Terms Card */}
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={[styles.badgeIcon, styles.termsBadge]}>
-                  <Ionicons name="document-text" size={17} color="#4F46E5" />
-                </View>
-                <Text style={styles.cardTitle}>{'Terms & \u201CAs Is\u201D Provision'}</Text>
-              </View>
-              <Text style={styles.cardText}>
-                {'This application is provided \u201Cas is\u201D, without warranty of any kind, express or implied. In no event shall the authors or developers be liable for any direct or indirect damages, loss, or financial discrepancies resulting from the use of this software.'}
-              </Text>
-            </View>
+              );
+            })}
           </ScrollView>
 
           {/* Bottom Agreement Button Area */}
           <View style={[styles.footer, { paddingBottom: bottomPadding }]}>
             <Text style={styles.agreementNotice}>
-              By tapping Agree & Continue, you confirm that you have read and agree to these terms.
+              By tapping Agree & Continue you confirm that you have read and accept this Privacy
+              Notice, the disclaimers above, and the terms in it.
             </Text>
             <TouchableOpacity
               style={styles.agreeButton}
@@ -160,6 +153,13 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: 'center',
   },
+  meta: {
+    color: THEME.colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 6,
+    textAlign: 'center',
+  },
   scroll: {
     flex: 1,
   },
@@ -189,11 +189,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 32,
   },
-  privacyBadge: { backgroundColor: '#D1FAE5' },
-  disclaimerBadge: { backgroundColor: '#FEF3C7' },
-  termsBadge: { backgroundColor: '#EEF2FF' },
   cardTitle: {
     color: THEME.colors.textDark,
+    flex: 1,
     fontSize: 15,
     fontWeight: '800',
   },
@@ -201,6 +199,9 @@ const styles = StyleSheet.create({
     color: THEME.colors.textSecondary,
     fontSize: 13,
     lineHeight: 19,
+  },
+  cardTextSpaced: {
+    marginTop: 8,
   },
   footer: {
     backgroundColor: '#FFFFFF',

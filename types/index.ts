@@ -139,6 +139,7 @@ export interface FinanceState {
   updateBankAccount: (id: string, name: string, balance: number) => { ok: boolean; message?: string };
   deleteBankAccount: (id: string, transferToId?: string) => { ok: boolean; message?: string };
   transferBetweenBanks: (fromId: string, toId: string, amount: number) => { ok: boolean; message?: string };
+  transferToBudget: (bankId: string, amount: number) => { ok: boolean; message?: string };
   addMoneyToBank: (bankId: string, amount: number, note?: string) => { ok: boolean; message?: string };
   distributeRollover: (target: string | Record<string, number>) => { ok: boolean; message?: string };
   dismissPendingRollover: () => void;

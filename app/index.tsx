@@ -23,6 +23,7 @@ import AddBankModal from '@/components/AddBankModal';
 import PendingRolloverModal from '@/components/PendingRolloverModal';
 import SavingsCardCarousel from '@/components/SavingsCardCarousel';
 import SavingsHistoryModal from '@/components/SavingsHistoryModal';
+import { DEFAULT_SAVINGS_NAME } from '@/constants/defaults';
 import { THEME } from '@/constants/theme';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import {
@@ -178,6 +179,7 @@ export default function Dashboard() {
     updateExpense,
     addBankAccount,
     transferBetweenBanks,
+    transferToBudget,
     addMoneyToBank,
     distributeRollover,
   } = useFinanceStore();
@@ -208,7 +210,9 @@ export default function Dashboard() {
   const isDraggingRef = useRef(false);
   const scrollX = useRef(new Animated.Value(0)).current;
   const { width: screenWidth } = useWindowDimensions();
-  const dayCardWidth = screenWidth - 40;
+  // Clamp so a momentarily-collapsed window width (rotation, split screen, fold) cannot
+  // produce a zero/negative pager width — Animated.interpolate throws on a descending inputRange.
+  const dayCardWidth = Math.max(1, screenWidth - 40);
   const narrow = isNarrow(screenWidth);
 
   const handleDeleteExpense = (id: string) => {
@@ -472,7 +476,7 @@ export default function Dashboard() {
           )}
 
           <SavingsCardCarousel
-            mainSavingsName={stats.bankName || 'Main Savings'}
+            mainSavingsName={stats.bankName || DEFAULT_SAVINGS_NAME}
             bankAccounts={bankAccounts}
             totalSavings={totalBank ?? 0}
             pendingRolloverAmount={stats.pendingRollover?.amount ?? 0}
@@ -546,12 +550,13 @@ export default function Dashboard() {
         {showDistributeModal && (
           <DistributeSavingsModal
             visible
-            mainSavingsName={stats.bankName || 'Main Savings'}
             totalSavings={totalBank ?? 0}
             bankAccounts={bankAccounts}
             initialTargetBankId={distributeTargetBankId}
             onClose={() => setShowDistributeModal(false)}
             onTransfer={transferBetweenBanks}
+            onTransferToBudget={transferToBudget}
+            budgetMonthLabel={formatMonthLabel(stats.currentMonthLabel)}
             onAddBank={addBankAccount}
           />
         )}
@@ -795,7 +800,7 @@ export default function Dashboard() {
         )}
 
         <SavingsCardCarousel
-          mainSavingsName={stats.bankName || 'Main Savings'}
+          mainSavingsName={stats.bankName || DEFAULT_SAVINGS_NAME}
           bankAccounts={bankAccounts}
           totalSavings={totalBank ?? 0}
           pendingRolloverAmount={stats.pendingRollover?.amount ?? 0}
@@ -899,12 +904,13 @@ export default function Dashboard() {
       {showDistributeModal && (
         <DistributeSavingsModal
           visible
-          mainSavingsName={stats.bankName || 'Main Savings'}
           totalSavings={totalBank ?? 0}
           bankAccounts={bankAccounts}
           initialTargetBankId={distributeTargetBankId}
           onClose={() => setShowDistributeModal(false)}
           onTransfer={transferBetweenBanks}
+          onTransferToBudget={transferToBudget}
+          budgetMonthLabel={formatMonthLabel(stats.currentMonthLabel)}
           onAddBank={addBankAccount}
         />
       )}

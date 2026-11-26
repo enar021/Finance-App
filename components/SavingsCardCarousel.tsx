@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { DEFAULT_SAVINGS_NAME } from '@/constants/defaults';
 import { THEME } from '@/constants/theme';
 import { formatCurrency } from '@/utils/dates';
 import { isCompact, isNarrow } from '@/utils/responsive';
@@ -92,8 +93,17 @@ export default function SavingsCardCarousel({
     setActiveIndex(clamped);
   };
 
-  const displayName = mainSavingsName.trim() || 'Main Savings';
+  const displayName = mainSavingsName.trim() || DEFAULT_SAVINGS_NAME;
   const triggerTransfer = onTransferPress || onDistributePress;
+
+  // Phones: the amount gets the whole card width with the action pills underneath, so a
+  // seven-figure balance is never squeezed into an ellipsis next to two buttons.
+  const stackActions = sw <= 430;
+  const longestAmount = Math.max(
+    `₱ ${formatCurrency(totalSavings)}`.length,
+    ...bankAccounts.map((bank) => `₱ ${formatCurrency(bank.balance)}`.length)
+  );
+  const amountSize = Math.round((narrow ? 26 : compact ? 30 : 34) * (longestAmount > 13 ? 0.8 : 1));
 
   return (
     <View style={styles.container}>
@@ -160,22 +170,26 @@ export default function SavingsCardCarousel({
               </View>
             </View>
 
-            {/* Bottom Row: Amount + Action */}
-            <View style={styles.amountRow}>
-              <View style={styles.amountCol}>
-                <Text
-                  style={[styles.amount, { fontSize: narrow ? 26 : compact ? 30 : 34 }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  ₱ {formatCurrency(totalSavings)}
-                </Text>
-                <Text style={styles.amountLabel}>Total Savings Balance</Text>
-              </View>
+                            {/* Bottom Row: Amount + Action */}
+                <View style={[styles.amountRow, stackActions && styles.amountRowStacked]}>
+                  <View style={styles.amountCol}>
+                    <Text
+                      style={[styles.amount, { fontSize: amountSize }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      ₱ {formatCurrency(totalSavings)}
+                    </Text>
+                    <Text style={styles.amountLabel}>Total Savings Balance</Text>
+                  </View>
 
-              {bankAccounts.length > 1 && triggerTransfer ? (
+              {triggerTransfer && bankAccounts.length > 0 ? (
                 <TouchableOpacity
-                  style={[styles.transferButton, narrow && styles.transferButtonNarrow]}
+                  style={[
+                    styles.transferButton,
+                    narrow && styles.transferButtonNarrow,
+                    stackActions && styles.actionStacked,
+                  ]}
                   onPress={(e) => {
                     e.stopPropagation();
                     triggerTransfer();
@@ -191,7 +205,11 @@ export default function SavingsCardCarousel({
                 </TouchableOpacity>
               ) : onAddBankPress ? (
                 <TouchableOpacity
-                  style={[styles.transferButton, narrow && styles.transferButtonNarrow]}
+                  style={[
+                    styles.transferButton,
+                    narrow && styles.transferButtonNarrow,
+                    stackActions && styles.actionStacked,
+                  ]}
                   onPress={(e) => {
                     e.stopPropagation();
                     onAddBankPress();
@@ -262,10 +280,10 @@ export default function SavingsCardCarousel({
                 </View>
 
                 {/* Bottom Row: Amount + Action Buttons */}
-                <View style={styles.amountRow}>
+                <View style={[styles.amountRow, stackActions && styles.amountRowStacked]}>
                   <View style={styles.amountCol}>
                     <Text
-                      style={[styles.amount, { fontSize: narrow ? 26 : compact ? 30 : 34 }]}
+                      style={[styles.amount, { fontSize: amountSize }]}
                       numberOfLines={1}
                       adjustsFontSizeToFit
                     >
@@ -274,7 +292,7 @@ export default function SavingsCardCarousel({
                     <Text style={styles.amountLabel}>Account Balance</Text>
                   </View>
 
-                  <View style={styles.cardActionsGroup}>
+                  <View style={[styles.cardActionsGroup, stackActions && styles.cardActionsGroupStacked]}>
                     {onAddMoneyToBankPress && (
                       <TouchableOpacity
                         style={[
@@ -303,7 +321,7 @@ export default function SavingsCardCarousel({
                       </TouchableOpacity>
                     )}
 
-                    {bankAccounts.length > 1 && triggerTransfer && (
+                    {triggerTransfer && (
                       <TouchableOpacity
                         style={[
                           styles.transferButton,
@@ -468,6 +486,12 @@ const styles = StyleSheet.create({
   amountCol: {
     flex: 1,
     marginRight: 10,
+    minWidth: 0,
+  },
+  amountRowStacked: {
+    alignItems: 'stretch',
+    flexDirection: 'column',
+    gap: 10,
   },
   amount: {
     color: THEME.colors.textDark,
@@ -484,6 +508,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: 6,
+  },
+  cardActionsGroupStacked: {
+    alignSelf: 'flex-end',
+  },
+  actionStacked: {
+    alignSelf: 'flex-end',
   },
   transferButton: {
     alignItems: 'center',

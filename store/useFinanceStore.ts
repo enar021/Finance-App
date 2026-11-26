@@ -48,6 +48,10 @@ function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+function calculateTotalBank(accounts: BankAccount[], pendingAmount?: number | null): number {
+  return roundMoney(accounts.reduce((sum, b) => sum + b.balance, 0) + (pendingAmount ?? 0));
+}
+
 function isValidAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 999_999_999.99;
 }
@@ -178,7 +182,7 @@ function advanceMonthsIfNeeded(
     return { stats: updatedStats, history, expenses: updatedExpenses, bankAccounts, changed: false };
   }
 
-  let totalBank = roundMoney(updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0));
+  let totalBank = calculateTotalBank(updatedBankAccounts);
   let newHistory = [...history];
   let pendingRollover: { amount: number; monthLabel: string } | null = currentStats.pendingRollover ?? null;
 
@@ -1016,10 +1020,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
       ];
     }
 
-    const newTotalBank = roundMoney(
-      updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0) +
-        (stats.pendingRollover?.amount ?? 0)
-    );
+    const newTotalBank = calculateTotalBank(updatedBankAccounts, stats.pendingRollover?.amount);
 
     const newStats: UserStats = {
       ...stats,
@@ -1406,10 +1407,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
       }
     }
 
-    const newTotalBank = roundMoney(
-      updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0) +
-        (pendingRollover ? pendingRollover.amount : 0)
-    );
+    const newTotalBank = calculateTotalBank(updatedBankAccounts, pendingRollover?.amount);
 
     const record: SavingsRecord = {
       id: `sav_${currentMonth}_${Date.now()}`,
@@ -1502,14 +1500,13 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
     };
 
     const updatedBankAccounts = [...bankAccounts, newBank];
-    const pendingAmount = stats.pendingRollover?.amount ?? 0;
-    const newTotalBank = roundMoney(
-      updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0) + pendingAmount
-    );
+    const newTotalBank = calculateTotalBank(updatedBankAccounts, stats.pendingRollover?.amount);
 
     const newStats: UserStats = {
       ...stats,
       totalBank: newTotalBank,
+      // Adopt the first bank's name so Save changes can't rename it with a stale form value.
+      bankName: !stats.bankName || bankAccounts.length === 0 ? trimmed : stats.bankName,
     };
 
     set({ stats: newStats, bankAccounts: updatedBankAccounts });
@@ -1540,10 +1537,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
     const updatedBankAccounts = bankAccounts.map((b) =>
       b.id === id ? { ...b, name: trimmed, balance: roundedBalance } : b
     );
-    const pendingAmount = stats.pendingRollover?.amount ?? 0;
-    const newTotalBank = roundMoney(
-      updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0) + pendingAmount
-    );
+    const newTotalBank = calculateTotalBank(updatedBankAccounts, stats.pendingRollover?.amount);
 
     const newStats: UserStats = {
       ...stats,
@@ -1579,10 +1573,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
       );
     }
 
-    const pendingAmount = stats.pendingRollover?.amount ?? 0;
-    const newTotalBank = roundMoney(
-      updatedRemaining.reduce((sum, b) => sum + b.balance, 0) + pendingAmount
-    );
+    const newTotalBank = calculateTotalBank(updatedRemaining, stats.pendingRollover?.amount);
 
     const newStats: UserStats = {
       ...stats,
@@ -1637,6 +1628,55 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
     return { ok: true };
   },
 
+  transferToBudget: (bankId: string, amount: number) => {
+    if (!isValidAmount(amount) || amount <= 0) {
+      return { ok: false, message: 'Please enter an amount greater than 0.' };
+    }
+
+    const { stats, expenses, bankAccounts } = get();
+    if (stats.baseAllowance === null) {
+      return { ok: false, message: 'Please set up your budget first in Settings.' };
+    }
+
+    const roundedAmount = roundMoney(amount);
+    const sourceBank = bankAccounts.find((b) => b.id === bankId);
+    if (!sourceBank) {
+      return { ok: false, message: 'Bank account not found.' };
+    }
+    if (sourceBank.balance < roundedAmount) {
+      return {
+        ok: false,
+        message: `Insufficient balance in ${sourceBank.name}. Available: ₱ ${sourceBank.balance.toFixed(2)}`,
+      };
+    }
+
+    const updatedBankAccounts = bankAccounts.map((b) =>
+      b.id === bankId ? { ...b, balance: roundMoney(b.balance - roundedAmount) } : b
+    );
+
+    const newStats: UserStats = {
+      ...stats,
+      extraAllowance: roundMoney((stats.extraAllowance ?? 0) + roundedAmount),
+      extraMoneyHistory: [
+        ...(stats.extraMoneyHistory ?? []),
+        {
+          id: Crypto.randomUUID ? Crypto.randomUUID() : `move_${Date.now()}_${Math.random()}`,
+          amount: roundedAmount,
+          note: `Moved from ${sourceBank.name}`.slice(0, 40),
+          date: getDateKey(),
+          monthLabel: stats.currentMonthLabel,
+        },
+      ],
+      totalBank: calculateTotalBank(updatedBankAccounts, stats.pendingRollover?.amount),
+      currentRemaining: null,
+    };
+    newStats.currentRemaining = calculateRemaining(newStats, expenses);
+
+    set({ stats: newStats, bankAccounts: updatedBankAccounts });
+    persistCurrentData();
+    return { ok: true };
+  },
+
   addMoneyToBank: (bankId: string, amount: number, _note?: string) => {
     if (!isValidAmount(amount) || amount <= 0) {
       return { ok: false, message: 'Please enter an amount greater than 0.' };
@@ -1651,10 +1691,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
     const updatedBankAccounts = bankAccounts.map((b) =>
       b.id === bankId ? { ...b, balance: roundMoney(b.balance + roundedAmount) } : b
     );
-    const pendingAmount = stats.pendingRollover?.amount ?? 0;
-    const newTotalBank = roundMoney(
-      updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0) + pendingAmount
-    );
+    const newTotalBank = calculateTotalBank(updatedBankAccounts, stats.pendingRollover?.amount);
 
     const newStats: UserStats = {
       ...stats,
@@ -1707,7 +1744,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => {
       const addAmt = allocations[b.id] ? roundMoney(allocations[b.id]) : 0;
       return addAmt > 0 ? { ...b, balance: roundMoney(b.balance + addAmt) } : b;
     });
-    const newTotalBank = roundMoney(updatedBankAccounts.reduce((sum, b) => sum + b.balance, 0));
+    const newTotalBank = calculateTotalBank(updatedBankAccounts);
 
     const newStats: UserStats = {
       ...stats,

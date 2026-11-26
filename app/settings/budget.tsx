@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { DEFAULT_SAVINGS_NAME } from '@/constants/defaults';
 import { THEME } from '@/constants/theme';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import AddBankModal from '@/components/AddBankModal';
@@ -28,6 +29,11 @@ function parseMoney(value: string): number | null {
   return Number.isFinite(amount) ? amount : null;
 }
 
+function getSavingsInputValue(bankAccounts: BankAccount[], totalBank: number | null): string {
+  if (bankAccounts.length === 1) return bankAccounts[0].balance.toString();
+  return totalBank === null ? '0' : totalBank.toString();
+}
+
 export default function BudgetSettingsScreen() {
   const stats = useFinanceStore((state) => state.stats);
   const bankAccounts = useFinanceStore((state) => state.bankAccounts);
@@ -39,16 +45,12 @@ export default function BudgetSettingsScreen() {
   const distributeRollover = useFinanceStore((state) => state.distributeRollover);
 
   // Form states
-  const [bankName, setBankName] = useState(stats.bankName || 'Main Savings');
+  const [bankName, setBankName] = useState(stats.bankName || DEFAULT_SAVINGS_NAME);
   const [allowanceInput, setAllowanceInput] = useState(
     stats.baseAllowance === null ? '' : stats.baseAllowance.toString()
   );
   const [savingsInput, setSavingsInput] = useState(
-    bankAccounts.length === 1
-      ? bankAccounts[0].balance.toString()
-      : stats.totalBank === null
-        ? '0'
-        : stats.totalBank.toString()
+    getSavingsInputValue(bankAccounts, stats.totalBank)
   );
   const [isSaving, setIsSaving] = useState(false);
 
@@ -61,18 +63,12 @@ export default function BudgetSettingsScreen() {
   const [isRolloverDismissed, setIsRolloverDismissed] = useState(false);
 
   useEffect(() => {
-    setBankName(stats.bankName || 'Main Savings');
+    setBankName(stats.bankName || DEFAULT_SAVINGS_NAME);
     setAllowanceInput(stats.baseAllowance === null ? '' : stats.baseAllowance.toString());
   }, [stats.bankName, stats.baseAllowance]);
 
   useEffect(() => {
-    setSavingsInput(
-      bankAccounts.length === 1
-        ? bankAccounts[0].balance.toString()
-        : stats.totalBank === null
-          ? '0'
-          : stats.totalBank.toString()
-    );
+    setSavingsInput(getSavingsInputValue(bankAccounts, stats.totalBank));
   }, [bankAccounts, stats.totalBank]);
 
   const totalSavings =
@@ -293,10 +289,14 @@ export default function BudgetSettingsScreen() {
                     >
                       <View style={styles.accountLeft}>
                         <View style={[styles.accountDot, styles.bankDot]} />
-                        <Text style={styles.accountName}>{bank.name}</Text>
+                        <Text style={styles.accountName} numberOfLines={1}>
+                          {bank.name}
+                        </Text>
                       </View>
                       <View style={styles.accountRight}>
-                        <Text style={styles.accountBalance}>₱ {formatCurrency(bank.balance)}</Text>
+                        <Text style={styles.accountBalance} numberOfLines={1}>
+                          ₱ {formatCurrency(bank.balance)}
+                        </Text>
                         <Ionicons name="pencil" size={13} color={THEME.colors.textMuted} />
                       </View>
                     </TouchableOpacity>
@@ -483,16 +483,16 @@ const styles = StyleSheet.create({
   },
   accountLeft: {
     alignItems: 'center',
+    flex: 1,
     flexDirection: 'row',
     gap: 8,
+    minWidth: 0,
+    paddingRight: 8,
   },
   accountDot: {
     borderRadius: 4,
     height: 8,
     width: 8,
-  },
-  vaultDot: {
-    backgroundColor: '#10B981',
   },
   bankDot: {
     backgroundColor: '#818CF8',
@@ -526,19 +526,16 @@ const styles = StyleSheet.create({
     color: THEME.colors.textMuted,
     fontSize: 13,
   },
-  modalSubtitle: {
-    color: THEME.colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
   accountName: {
     color: THEME.colors.textDark,
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '600',
   },
   accountRight: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexShrink: 0,
     gap: 8,
   },
   accountBalance: {
@@ -590,19 +587,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 6,
-  },
-  cancelButton: {
-    alignItems: 'center',
-    backgroundColor: '#F1F5F9',
-    borderRadius: THEME.radius.full,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  cancelButtonText: {
-    color: THEME.colors.textDark,
-    fontSize: 14,
-    fontWeight: '700',
   },
   deleteButton: {
     alignItems: 'center',

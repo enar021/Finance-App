@@ -229,10 +229,12 @@ export default function SavingsHistoryModal({
                     <View key={bank.id} style={styles.subBankRow}>
                       <View style={styles.subBankLeft}>
                         <View style={[styles.bankColorDot, { backgroundColor: color }]} />
-                        <Text style={styles.subBankNameText}>{bank.name}</Text>
+                        <Text style={styles.subBankNameText} numberOfLines={1}>
+                          {bank.name}
+                        </Text>
                         <Text style={styles.subBankPctText}>· {pct}%</Text>
                       </View>
-                      <Text style={styles.subBankAmountText}>
+                      <Text style={styles.subBankAmountText} numberOfLines={1}>
                         ₱ {formatCurrency(bank.balance)}
                       </Text>
                     </View>
@@ -796,8 +798,11 @@ const styles = StyleSheet.create({
   },
   subBankLeft: {
     alignItems: 'center',
+    flex: 1,
     flexDirection: 'row',
     gap: 10,
+    minWidth: 0,
+    paddingRight: 8,
   },
   subBankIconSquare: {
     alignItems: 'center',
@@ -809,6 +814,7 @@ const styles = StyleSheet.create({
   },
   subBankNameText: {
     color: THEME.colors.textDark,
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -824,6 +830,7 @@ const styles = StyleSheet.create({
   },
   subBankAmountText: {
     color: THEME.colors.textDark,
+    flexShrink: 0,
     fontSize: 13,
     fontWeight: '800',
   },

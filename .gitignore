@@ -33,6 +33,9 @@ yarn-error.*
 # local env files
 .env*.local
 
+# release signing credentials (keep these backed up outside the repo)
+/credentials
+
 # typescript
 *.tsbuildinfo
 

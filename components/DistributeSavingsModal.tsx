@@ -22,25 +22,72 @@ function parseMoney(value: string): number | null {
   return Number.isFinite(amount) ? amount : null;
 }
 
+function AccountPills({
+  accounts,
+  selectedId,
+  disabledId,
+  disableEmpty,
+  onSelect,
+}: {
+  accounts: BankAccount[];
+  selectedId: string;
+  disabledId?: string;
+  disableEmpty?: boolean;
+  onSelect: (bankId: string) => void;
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillScroll}>
+      {accounts.map((bank) => {
+        const isSelected = selectedId === bank.id;
+        const isDisabled = bank.id === disabledId || (disableEmpty && bank.balance <= 0);
+        return (
+          <TouchableOpacity
+            key={bank.id}
+            style={[
+              styles.accountPill,
+              isSelected && styles.accountPillActive,
+              isDisabled && styles.accountPillDisabled,
+            ]}
+            onPress={() => {
+              if (!isDisabled) onSelect(bank.id);
+            }}
+            disabled={isDisabled}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.accountPillName, isSelected && styles.accountPillNameActive]}>
+              {bank.name}
+            </Text>
+            <Text style={[styles.accountPillBalance, isSelected && styles.accountPillBalanceActive]}>
+              ₱ {formatCurrency(bank.balance)}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 interface DistributeSavingsModalProps {
   visible: boolean;
-  mainSavingsName?: string;
   totalSavings: number;
   bankAccounts: BankAccount[];
   initialTargetBankId?: string;
   onClose: () => void;
   onTransfer: (fromId: string, toId: string, amount: number) => { ok: boolean; message?: string };
+  onTransferToBudget: (bankId: string, amount: number) => { ok: boolean; message?: string };
+  budgetMonthLabel?: string;
   onAddBank: (name: string, balance?: number) => { ok: boolean; message?: string };
 }
 
 export default function DistributeSavingsModal({
   visible,
-  mainSavingsName,
   totalSavings,
   bankAccounts,
   initialTargetBankId,
   onClose,
   onTransfer,
+  onTransferToBudget,
+  budgetMonthLabel,
   onAddBank,
 }: DistributeSavingsModalProps) {
   const [fromId, setFromId] = useState<string>(() => {
@@ -62,7 +109,10 @@ export default function DistributeSavingsModal({
   });
 
   const [amountInput, setAmountInput] = useState('');
-  const [showAddInline, setShowAddInline] = useState(bankAccounts.length < 2);
+  const [mode, setMode] = useState<'banks' | 'budget'>(() =>
+    bankAccounts.length < 2 ? 'budget' : 'banks'
+  );
+  const [showAddInline, setShowAddInline] = useState(false);
   const [newBankName, setNewBankName] = useState('');
   const [newBankBalance, setNewBankBalance] = useState('');
 
@@ -88,7 +138,24 @@ export default function DistributeSavingsModal({
     setAmountInput(calculated.toString());
   };
 
-  // Execute Transfer
+  /** Validates the typed amount, or shows why it cannot be used and returns null. */
+  const readAmount = (): number | null => {
+    const amount = parseMoney(amountInput);
+    if (amount === null || amount <= 0) {
+      showAlert('Invalid Amount', 'Enter an amount greater than 0.');
+      return null;
+    }
+    if (amount > availableBalance) {
+      showAlert(
+        'Insufficient Balance',
+        `Available balance in ${fromAccount?.name || 'source'} is ₱ ${formatCurrency(availableBalance)}.`
+      );
+      return null;
+    }
+    return amount;
+  };
+
+  // Execute Transfer between banks
   const handleExecuteTransfer = () => {
     Keyboard.dismiss();
     if (!fromId || !toId) {
@@ -99,18 +166,8 @@ export default function DistributeSavingsModal({
       showAlert('Same Account', 'Source and destination accounts must be different.');
       return;
     }
-    const amount = parseMoney(amountInput);
-    if (amount === null || amount <= 0) {
-      showAlert('Invalid Amount', 'Enter a transfer amount greater than 0.');
-      return;
-    }
-    if (amount > availableBalance) {
-      showAlert(
-        'Insufficient Balance',
-        `Available balance in ${fromAccount?.name || 'source'} is ₱ ${formatCurrency(availableBalance)}.`
-      );
-      return;
-    }
+    const amount = readAmount();
+    if (amount === null) return;
 
     const result = onTransfer(fromId, toId, amount);
     if (result.ok) {
@@ -124,6 +181,62 @@ export default function DistributeSavingsModal({
       showAlert('Transfer Failed', result.message || 'Could not complete transfer.');
     }
   };
+
+  // Move savings into the current month's spending budget
+  const handleMoveToBudget = () => {
+    Keyboard.dismiss();
+    if (!fromId || !fromAccount) {
+      showAlert('Select Account', 'Choose the savings account to move money from.');
+      return;
+    }
+    const amount = readAmount();
+    if (amount === null) return;
+
+    const result = onTransferToBudget(fromId, amount);
+    if (result.ok) {
+      setAmountInput('');
+      onClose();
+      showAlert(
+        'Moved to Budget',
+        `₱ ${formatCurrency(amount)} from ${fromAccount.name} was added to this month's spending budget.`
+      );
+    } else {
+      showAlert('Transfer Failed', result.message || 'Could not move the funds.');
+    }
+  };
+
+  const renderAmountBlock = () => (
+    <>
+      <View style={styles.amountHeader}>
+        <Text style={styles.sectionHeader}>AMOUNT</Text>
+        {availableBalance > 0 && (
+          <View style={styles.quickChips}>
+            <TouchableOpacity onPress={() => handleSetPercent(0.25)} style={styles.quickChip}>
+              <Text style={styles.quickChipText}>25%</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleSetPercent(0.5)} style={styles.quickChip}>
+              <Text style={styles.quickChipText}>50%</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleSetPercent(1)} style={styles.quickChip}>
+              <Text style={styles.quickChipText}>Max</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.inputWrapper}>
+        <Text style={styles.currencyPrefix}>₱</Text>
+        <TextInput
+          style={styles.amountInput}
+          placeholder="0.00"
+          placeholderTextColor={THEME.colors.textMuted}
+          keyboardType="decimal-pad"
+          value={amountInput}
+          onChangeText={setAmountInput}
+        />
+      </View>
+    </>
+  );
 
   // Execute Add Bank
   const handleExecuteAddBank = () => {
@@ -158,7 +271,11 @@ export default function DistributeSavingsModal({
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>Transfer Savings</Text>
-              <Text style={styles.subtitle}>Move funds between bank accounts</Text>
+              <Text style={styles.subtitle}>
+                {mode === 'banks'
+                  ? 'Move funds between bank accounts'
+                  : "Move savings into this month's spending budget"}
+              </Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={22} color={THEME.colors.textSecondary} />
@@ -178,8 +295,69 @@ export default function DistributeSavingsModal({
             </View>
           </View>
 
+          <View style={styles.modeRow}>
+            <TouchableOpacity
+              style={[styles.modeTab, mode === 'banks' && styles.modeTabActive]}
+              onPress={() => {
+                setMode('banks');
+                setAmountInput('');
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.modeTabText, mode === 'banks' && styles.modeTabTextActive]}>
+                Between banks
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.modeTab, mode === 'budget' && styles.modeTabActive]}
+              onPress={() => {
+                setMode('budget');
+                setAmountInput('');
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.modeTabText, mode === 'budget' && styles.modeTabTextActive]}>
+                {"To this month's budget"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            {bankAccounts.length < 2 && !showAddInline ? (
+            {mode === 'budget' ? (
+              <View style={styles.formContainer}>
+                <Text style={styles.sectionHeader}>MOVE FROM</Text>
+                <AccountPills
+                  accounts={bankAccounts}
+                  selectedId={fromId}
+                  disableEmpty
+                  onSelect={(bankId) => {
+                    setFromId(bankId);
+                    setAmountInput('');
+                  }}
+                />
+
+                <View style={styles.budgetHint}>
+                  <Ionicons name="wallet-outline" size={15} color="#059669" />
+                  <Text style={styles.budgetHintText}>
+                    {budgetMonthLabel
+                      ? `Adds to your remaining spending budget for ${budgetMonthLabel}.`
+                      : 'Adds to your remaining spending budget for this month.'}
+                  </Text>
+                </View>
+
+                {renderAmountBlock()}
+
+                <TouchableOpacity
+                  style={[styles.primaryButton, availableBalance <= 0 && styles.buttonDisabled]}
+                  onPress={handleMoveToBudget}
+                  disabled={availableBalance <= 0}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="arrow-up-circle-outline" size={17} color="#FFFFFF" />
+                  <Text style={styles.primaryButtonText}>Move to budget</Text>
+                </TouchableOpacity>
+              </View>
+            ) : bankAccounts.length < 2 && !showAddInline ? (
               <View style={styles.emptyContainer}>
                 <Ionicons name="business-outline" size={32} color={THEME.colors.textMuted} />
                 <Text style={styles.emptyTitle}>Second Bank Needed</Text>
@@ -216,15 +394,13 @@ export default function DistributeSavingsModal({
                   onChangeText={setNewBankBalance}
                 />
                 <View style={styles.inlineActionsRow}>
-                  {bankAccounts.length >= 2 && (
-                    <TouchableOpacity
-                      style={styles.secondaryButton}
-                      onPress={() => setShowAddInline(false)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.secondaryButtonText}>Cancel</Text>
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={styles.secondaryButton}
+                    onPress={() => setShowAddInline(false)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.secondaryButtonText}>Cancel</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.primaryButton, { flex: 1, marginTop: 0 }]}
                     onPress={handleExecuteAddBank}
@@ -239,33 +415,18 @@ export default function DistributeSavingsModal({
               <View style={styles.formContainer}>
                 {/* FROM ACCOUNT */}
                 <Text style={styles.sectionHeader}>TRANSFER FROM</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillScroll}>
-                  {bankAccounts.map((bank) => {
-                    const isSelected = fromId === bank.id;
-                    return (
-                      <TouchableOpacity
-                        key={bank.id}
-                        style={[styles.accountPill, isSelected && styles.accountPillActive]}
-                        onPress={() => {
-                          setFromId(bank.id);
-                          if (toId === bank.id) {
-                            const other = bankAccounts.find((b) => b.id !== bank.id);
-                            if (other) setToId(other.id);
-                          }
-                          setAmountInput('');
-                        }}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.accountPillName, isSelected && styles.accountPillNameActive]}>
-                          {bank.name}
-                        </Text>
-                        <Text style={[styles.accountPillBalance, isSelected && styles.accountPillBalanceActive]}>
-                          ₱ {formatCurrency(bank.balance)}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                <AccountPills
+                  accounts={bankAccounts}
+                  selectedId={fromId}
+                  onSelect={(bankId) => {
+                    setFromId(bankId);
+                    if (toId === bankId) {
+                      const other = bankAccounts.find((b) => b.id !== bankId);
+                      if (other) setToId(other.id);
+                    }
+                    setAmountInput('');
+                  }}
+                />
 
                 {/* SWAP BUTTON */}
                 <View style={styles.swapRow}>
@@ -278,64 +439,15 @@ export default function DistributeSavingsModal({
 
                 {/* TO ACCOUNT */}
                 <Text style={styles.sectionHeader}>TRANSFER TO</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillScroll}>
-                  {bankAccounts.map((bank) => {
-                    const isSelected = toId === bank.id;
-                    const isDisabled = fromId === bank.id;
-                    return (
-                      <TouchableOpacity
-                        key={bank.id}
-                        style={[
-                          styles.accountPill,
-                          isSelected && styles.accountPillActive,
-                          isDisabled && styles.accountPillDisabled,
-                        ]}
-                        onPress={() => {
-                          if (!isDisabled) setToId(bank.id);
-                        }}
-                        disabled={isDisabled}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.accountPillName, isSelected && styles.accountPillNameActive]}>
-                          {bank.name}
-                        </Text>
-                        <Text style={[styles.accountPillBalance, isSelected && styles.accountPillBalanceActive]}>
-                          ₱ {formatCurrency(bank.balance)}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                <AccountPills
+                  accounts={bankAccounts}
+                  selectedId={toId}
+                  disabledId={fromId}
+                  onSelect={setToId}
+                />
 
                 {/* AMOUNT INPUT */}
-                <View style={styles.amountHeader}>
-                  <Text style={styles.sectionHeader}>AMOUNT</Text>
-                  {availableBalance > 0 && (
-                    <View style={styles.quickChips}>
-                      <TouchableOpacity onPress={() => handleSetPercent(0.25)} style={styles.quickChip}>
-                        <Text style={styles.quickChipText}>25%</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => handleSetPercent(0.5)} style={styles.quickChip}>
-                        <Text style={styles.quickChipText}>50%</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => handleSetPercent(1)} style={styles.quickChip}>
-                        <Text style={styles.quickChipText}>Max</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.inputWrapper}>
-                  <Text style={styles.currencyPrefix}>₱</Text>
-                  <TextInput
-                    style={styles.amountInput}
-                    placeholder="0.00"
-                    placeholderTextColor={THEME.colors.textMuted}
-                    keyboardType="decimal-pad"
-                    value={amountInput}
-                    onChangeText={setAmountInput}
-                  />
-                </View>
+                {renderAmountBlock()}
 
                 {/* SUBMIT BUTTON */}
                 <TouchableOpacity
@@ -430,6 +542,52 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     marginHorizontal: 12,
     width: 1,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  modeTab: {
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    borderRadius: THEME.radius.full,
+    borderWidth: 1,
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  modeTabActive: {
+    backgroundColor: THEME.colors.pillDark,
+    borderColor: THEME.colors.pillDark,
+  },
+  modeTabText: {
+    color: THEME.colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  modeTabTextActive: {
+    color: '#FFFFFF',
+  },
+  budgetHint: {
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  budgetHintText: {
+    color: '#065F46',
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
   },
   formContainer: {
     gap: 10,
